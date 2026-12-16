@@ -4,7 +4,7 @@ View and edit [Excalidraw](https://excalidraw.com) diagrams inside [Paseo](https
 
 - A workspace panel lists the `.excalidraw` files in the workspace, opens them in the real Excalidraw editor and creates new ones.
 - You and agents can edit the same file at once. Changes show up within about a second and are merged with Excalidraw's own element reconciliation.
-- Supported new agents get diagram tools over a local MCP server: `list_diagrams`, `read_diagram`, `view_diagram`, `create_diagram`, `add_shape`, `add_text`, `connect`, `update`, `delete`, `align` and `build_diagram`.
+- Supported new agents get diagram tools over a local MCP server: `list_diagrams`, `read_diagram`, `view_diagram`, `create_diagram`, `add_elements`, `add_shape`, `add_text`, `connect`, `update`, `delete`, `align` and `build_diagram`.
 
 Works with Paseo 0.11.2 or later. The editor runs in the desktop and web apps; on mobile the panel shows a notice.
 
@@ -31,6 +31,22 @@ The documented image-forwarding workflow targets Pi 1.3.0 with built-in MCP. Old
 
 - **Files:** the panel lists `.excalidraw`, `.excalidraw.svg` and `.excalidraw.png` files anywhere in the workspace (not in `node_modules`, `.git`, `dist`, `build`). Type a name such as `docs/architecture` (or `docs/architecture.excalidraw.svg`) and press **New diagram**. The last diagram you opened in a workspace is reopened next time.
 - **Agents:** ask an agent to "draw the request flow in `docs/flow.excalidraw`". Typical tool use is `read_diagram` to get element ids, then `build_diagram` for a whole flowchart, or `add_shape`, `connect`, `update`, `align` for incremental changes.
+
+### Place several elements at once
+
+Use `add_elements` on an existing editable diagram for a precise layout. Supply 1–100 items with top-left `x` and `y` coordinates. Shapes accept the options from `add_shape`. Use `kind: "text"` with the options from `add_text` for standalone text.
+
+```json
+{
+  "path": "docs/flow.excalidraw",
+  "elements": [
+    { "kind": "rectangle", "label": "API", "x": 0, "y": 0, "background": "blue" },
+    { "kind": "text", "text": "Public endpoint", "x": 0, "y": 100 }
+  ]
+}
+```
+
+The tool saves once and returns one ID per item in order. A shape's label stays bound to it. If any item fails, the file stays unchanged. Use `read_diagram` to inspect the result. `view_diagram` reads a saved PNG and cannot render editable JSON.
 
 ## Reading hand sketches
 

@@ -513,7 +513,7 @@ export function summarize(scene: Scene): string {
   const live = liveElements(scene);
   const shapes = live.filter((e) => e.type !== "arrow" && !(e.type === "text" && e.containerId));
   const arrows = live.filter((e) => e.type === "arrow");
-  if (live.length === 0) return "Empty diagram. Use add_shape / add_text to start.";
+  if (live.length === 0) return "Empty diagram. Use add_elements or add_shape / add_text to start.";
   const lines: string[] = [`${shapes.length} shapes/texts, ${arrows.length} arrows`];
   for (const element of shapes) {
     const label = labelOf(scene, element);
