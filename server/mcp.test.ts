@@ -51,7 +51,7 @@ describe("protocol", () => {
     expect(notification.status).toBe(202);
     const list = await rpc(url, "tools/list");
     const names = list.body.result.tools.map((tool: any) => tool.name);
-    expect(names).toEqual(expect.arrayContaining(["list_diagrams", "read_diagram", "view_diagram", "create_diagram", "add_shape", "add_text", "connect", "update", "delete", "align"]));
+    expect(names).toEqual(expect.arrayContaining(["list_diagrams", "read_diagram", "view_diagram", "create_diagram", "add_elements", "add_shape", "add_text", "connect", "update", "delete", "align"]));
     const addShape = list.body.result.tools.find((tool: any) => tool.name === "add_shape");
     expect(addShape.inputSchema.type).toBe("object");
     expect(addShape.inputSchema.properties.kind.enum).toEqual(["rectangle", "ellipse", "diamond"]);
@@ -137,6 +137,35 @@ describe("tools edit real files", () => {
     expect(shape).toMatchObject({ strokeColor: "#1971c2", backgroundColor: "#a5d8ff" });
     expect(db.text).toContain("DB");
     expect((await call("list_diagrams", {})).text).toContain("docs/arch.excalidraw");
+  });
+
+  it("places a batch at exact coordinates and returns primary IDs in order", async () => {
+    await call("create_diagram", { path: "cards" });
+    const result = await call("add_elements", {
+      path: "cards",
+      elements: [
+        { kind: "rectangle", label: "API", x: -40.5, y: 0, background: "blue" },
+        { kind: "text", text: "Details", x: 0, y: 100, fontSize: 16 },
+      ],
+    });
+    const [shape, label, text] = readScene("cards.excalidraw").elements;
+    expect(shape).toMatchObject({ x: -40.5, y: 0, boundElements: [{ id: label.id, type: "text" }] });
+    expect(label).toMatchObject({ text: "API", containerId: shape.id });
+    expect(text).toMatchObject({ x: 0, y: 100, text: "Details", fontSize: 16 });
+    expect(result).toEqual({ isError: false, text: `Added 2 elements (IDs in input order): ${shape.id}, ${text.id}` });
+  });
+
+  it("rejects invalid batches without saving earlier items", async () => {
+    await call("create_diagram", { path: "cards" });
+    await call("add_text", { path: "cards", text: "Keep" });
+    const file = path.join(workspace, "cards.excalidraw");
+    const before = readFileSync(file, "utf8");
+    const first = { kind: "diamond", label: "New", x: 0, y: 1 };
+    for (const elements of [[], [first, { kind: "ellipse", x: 1 }], [first, { ...first, color: "invalid-color" }]]) {
+      const result = await call("add_elements", { path: "cards", elements });
+      expect(result.isError).toBe(true);
+      expect(readFileSync(file, "utf8")).toBe(before);
+    }
   });
 
   it("build_diagram lays out nodes by their connections and wires every edge", async () => {

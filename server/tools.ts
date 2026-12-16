@@ -46,6 +46,24 @@ const diagramPath = z
   );
 const colorField = z.string().optional().describe('Stroke/text color: a name (red, blue, green, orange, purple, gray, black) or hex like "#1971c2"');
 const backgroundField = z.string().optional().describe('Fill color: a name (red, blue, green, yellow, orange, purple, gray, transparent) or hex');
+const shapeFields = {
+  kind: z.enum(["rectangle", "ellipse", "diamond"]),
+  label: z.string().max(500).optional().describe("Text shown inside the shape"),
+  width: z.number().positive().max(5000).optional(),
+  height: z.number().positive().max(5000).optional(),
+  color: colorField,
+  background: backgroundField,
+};
+const textFields = {
+  text: z.string().min(1).max(2000),
+  fontSize: z.number().min(8).max(100).optional().describe("Default 20"),
+  color: colorField,
+};
+const coordinates = { x: z.number(), y: z.number() };
+const batchElement = z.discriminatedUnion("kind", [
+  z.strictObject({ ...shapeFields, ...coordinates }),
+  z.strictObject({ kind: z.literal("text"), ...textFields, ...coordinates }),
+]);
 const position = {
   x: z.number().optional().describe("Left edge. Omit x and y to place automatically in free space"),
   y: z.number().optional().describe("Top edge"),
@@ -125,7 +143,7 @@ export const tools: Tool[] = [
     schema: z.object({ path: diagramPath }),
     async run({ path: file }, context) {
       const created = await createDiagram(context.root, normalizeDiagramPath(context.root, file));
-      return `Created ${created.path}. Add content with add_shape, add_text or build_diagram.`;
+      return `Created ${created.path}. Add content with add_elements, add_shape, add_text or build_diagram.`;
     },
   }),
   define({
@@ -133,13 +151,8 @@ export const tools: Tool[] = [
     description: "Add a rectangle, ellipse or diamond, optionally with a centered text label. Returns its id.",
     schema: z.object({
       path: diagramPath,
-      kind: z.enum(["rectangle", "ellipse", "diamond"]),
-      label: z.string().max(500).optional().describe("Text shown inside the shape"),
+      ...shapeFields,
       ...position,
-      width: z.number().positive().max(5000).optional(),
-      height: z.number().positive().max(5000).optional(),
-      color: colorField,
-      background: backgroundField,
     }),
     async run(args, context) {
       return edit(context, args.path, (scene) => {
@@ -162,15 +175,29 @@ export const tools: Tool[] = [
     description: "Add free-standing text (not inside a shape). Returns its id.",
     schema: z.object({
       path: diagramPath,
-      text: z.string().min(1).max(2000),
+      ...textFields,
       ...position,
-      fontSize: z.number().min(8).max(100).optional().describe("Default 20"),
-      color: colorField,
     }),
     async run(args, context) {
       return edit(context, args.path, (scene) => {
         const text = addText(scene, { text: args.text, x: args.x, y: args.y, fontSize: args.fontSize, color: args.color ? strokeColor(args.color) : undefined });
         return `Added ${describeShape(scene, text)}`;
+      });
+    },
+  }),
+  define({
+    name: "add_elements",
+    description: "Place 1–100 shapes and standalone text at explicit top-left coordinates in one atomic edit. Returns IDs in input order.",
+    schema: z.object({ path: diagramPath, elements: z.array(batchElement).min(1).max(100) }),
+    async run(args, context) {
+      return edit(context, args.path, (scene) => {
+        const ids = args.elements.map((item) => {
+          const color = item.color ? strokeColor(item.color) : undefined;
+          if (item.kind === "text") return addText(scene, { ...item, color }).id;
+          const background = item.background ? backgroundColor(item.background) : undefined;
+          return addShape(scene, { ...item, color, background }).id;
+        });
+        return `Added ${ids.length} elements (IDs in input order): ${ids.join(", ")}`;
       });
     },
   }),
